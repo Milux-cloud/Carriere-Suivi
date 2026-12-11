@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Agent Carrière</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--txt:#1b1f24;--mut:#6b7280;--bd:#e5e7eb;--acc:#2563eb;
+--new:#2563eb;--applied:#16a34a;--interview:#9333ea;--replied:#0891b2;--rejected:#6b7280}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--txt:#e6e8eb;--mut:#9aa3af;--bd:#272b34;--acc:#60a5fa}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:20px 16px 8px;max-width:1000px;margin:auto}
+h1{margin:0;font-size:22px}
+.sub{color:var(--mut);font-size:13px}
+main{max-width:1000px;margin:auto;padding:8px 16px 40px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px}
+.stat b{display:block;font-size:26px}
+.stat span{color:var(--mut);font-size:13px}
+nav{display:flex;gap:6px;margin:16px 0 10px;flex-wrap:wrap}
+nav button{border:1px solid var(--bd);background:var(--card);color:var(--txt);padding:7px 14px;border-radius:999px;cursor:pointer;font:inherit}
+nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.tools input,.tools select{padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--txt);font:inherit}
+.tools input{flex:1;min-width:180px}
+.item{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+.item h3{margin:0;font-size:16px}
+.item h3 a{color:var(--acc);text-decoration:none}
+.item h3 a:hover{text-decoration:underline}
+.meta{color:var(--mut);font-size:13px;margin-top:2px}
+.note{margin-top:6px;font-size:14px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--bd);margin-right:4px;color:var(--mut)}
+.st{color:#fff;border:0}
+.st.new{background:var(--new)}.st.applied{background:var(--applied)}.st.interview{background:var(--interview)}
+.st.replied{background:var(--replied)}.st.rejected{background:var(--rejected)}
+.empty{color:var(--mut);text-align:center;padding:30px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧭 Agent Carrière</h1>
+  <div class="sub" id="updated">Chargement…</div>
+</header>
+<main>
+  <div class="stats" id="stats"></div>
+  <nav id="tabs">
+    <button data-t="jobs" class="on">Offres trouvées</button>
+    <button data-t="sent">Candidatures envoyées</button>
+    <button data-t="runs">Journal</button>
+  </nav>
+  <div class="tools" id="tools"></div>
+  <div id="list"></div>
+</main>
+<script>
+const LABELS={new:"Nouvelle",applied:"Candidature envoyée",replied:"Réponse reçue",interview:"Entretien",rejected:"Refus"};
+const $=s=>document.querySelector(s);
+let D={jobs:[],sent:[],runs:[]},tab="jobs",q="",fType="",fStatus="";
+
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl=u=>/^https?:\/\//i.test(u||"")?u:"";
+const fmt=d=>{if(!d)return"";const x=new Date(d);return isNaN(x)?esc(d):x.toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short"})};
+const day=d=>(d||"").slice(0,10);
+
+fetch("data/data.json?"+Date.now()).then(r=>r.json()).then(d=>{
+  D={jobs:d.jobs||[],sent:d.sent||[],runs:d.runs||[],updated:d.updated};
+  $("#updated").textContent=d.updated?"Dernière mise à jour : "+fmt(d.updated):"Aucune donnée pour l'instant";
+  stats();render();
+}).catch(()=>{$("#updated").textContent="Impossible de charger data/data.json"});
+
+function stats(){
+  const today=new Date().toISOString().slice(0,10);
+  const items=[
+    [D.jobs.length,"offres trouvées"],
+    [D.jobs.filter(j=>day(j.found_at)===today).length,"trouvées aujourd'hui"],
+    [D.sent.length,"candidatures envoyées"],
+    [D.jobs.filter(j=>["replied","interview"].includes(j.status)).length,"réponses / entretiens"]
+  ];
+  $("#stats").innerHTML=items.map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("");
+}
+
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("#tabs button").forEach(x=>x.classList.remove("on"));
+  b.classList.add("on");tab=b.dataset.t;q="";fType="";fStatus="";tools();render();
+});
+
+function tools(){
+  const t=$("#tools");
+  if(tab==="runs"){t.innerHTML="";return}
+  let h=`<input id="q" placeholder="Rechercher…" value="${esc(q)}">`;
+  if(tab==="jobs"){
+    h+=`<select id="ft"><option value="">Stage + emploi</option><option value="stage">Stages</option><option value="emploi">Emplois</option></select>
+    <select id="fs"><option value="">Tous statuts</option>${Object.entries(LABELS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>`;
+  }
+  t.innerHTML=h;
+  $("#q").oninput=e=>{q=e.target.value.toLowerCase();render()};
+  if($("#ft")){$("#ft").onchange=e=>{fType=e.target.value;render()};$("#fs").onchange=e=>{fStatus=e.target.value;render()}}
+}
+
+const hit=o=>!q||JSON.stringify(o).toLowerCase().includes(q);
+const link=(t,u)=>safeUrl(u)?`<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`:esc(t);
+
+function render(){
+  let html="";
+  if(tab==="jobs"){
+    const a=D.jobs.filter(j=>hit(j)&&(!fType||j.type===fType)&&(!fStatus||j.status===fStatus))
+      .sort((x,y)=>(y.found_at||"").localeCompare(x.found_at||""));
+    html=a.map(j=>`<div class="item"><h3>${link(j.title||"(sans titre)",j.url)}</h3>
+      <div class="meta">${esc(j.company)}${j.location?" · "+esc(j.location):""} · trouvée le ${fmt(j.found_at)}${j.source?" · "+esc(j.source):""}</div>
+      <div class="note"><span class="tag st ${esc(j.status||"new")}">${esc(LABELS[j.status]||j.status||"Nouvelle")}</span>
+      ${j.type?`<span class="tag">${esc(j.type)}</span>`:""}${j.note?esc(j.note):""}</div></div>`).join("");
+  }else if(tab==="sent"){
+    const a=D.sent.filter(hit).sort((x,y)=>(y.sent_at||"").localeCompare(x.sent_at||""));
+    html=a.map(s=>`<div class="item"><h3>${esc(s.company||"(entreprise)")} — ${esc(s.job_title||"")}</h3>
+      <div class="meta">Envoyé le ${fmt(s.sent_at)}${s.url?" · "+link("offre",s.url):""}</div>
+      <div class="note">${s.subject?`<b>Objet :</b> ${esc(s.subject)}<br>`:""}${esc(s.summary)}</div></div>`).join("");
+  }else{
+    const a=[...D.runs].sort((x,y)=>(y.at||"").localeCompare(x.at||""));
+    html=a.map(r=>`<div class="item"><h3>${fmt(r.at)}</h3>
+      <div class="meta">${r.found??0} offre(s) trouvée(s) · ${r.sent??0} mail(s) envoyé(s)</div>
+      <div class="note">${esc(r.summary)}</div></div>`).join("");
+  }
+  $("#list").innerHTML=html||`<div class="empty">Rien à afficher pour le moment.</div>`;
+}
+tools();
+</script>
+</body>
+</html>
